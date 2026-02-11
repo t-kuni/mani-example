@@ -1,0 +1,100 @@
+version: 0.11.0
+
+projects:
+  frontend:
+    path: frontend
+    tags: [node]
+    env:
+      default_branch: main
+      branch_prefix: "feature/"
+      gh_repo: "my-org/frontend"
+      start_cmd: "npm run dev"
+
+  backend:
+    path: backend
+    tags: [docker]
+    env:
+      default_branch: master
+      branch_prefix: "foo/feature/"
+      gh_repo: "my-org/backend"
+      start_cmd: "docker compose up"
+
+  infra:
+    path: infra
+    tags: [misc]
+    env:
+      default_branch: main
+      branch_prefix: "feature/"
+      gh_repo: "my-org/infra"
+      start_cmd: "echo 'No start command for infra'"
+
+# グローバル環境変数（ユーザー設定で上書き可能）
+env:
+  DOCKER: "docker compose"
+
+tasks:
+  # 1) 初期セットアップ
+  init:
+    desc: 全プロジェクトで make init を実行
+    cmd: make init
+    spec:
+      ignore_errors: true
+
+  # 2) ブランチ切り替え
+  checkout:
+    desc: "ブランチを切り替える (使用法: mani run checkout branch=new-feature)"
+    # 'branch' 引数が指定されていればそれを使用。そうでなければ default_branch 環境変数を使用。
+    cmd: |
+      target="${branch:-$default_branch}"
+      echo "Checking out $target in $mani_project_name..."
+      # In a real repo: git checkout "$target"
+      # 以下のデモでは、checkoutできるか試行するだけです
+      git checkout "$target" || git checkout -b "$target"
+
+  # 3) ブランチ作成
+  create-branch:
+    desc: "プレフィックス付きで新ブランチを作成 (使用法: mani run create-branch name=calendar)"
+    cmd: |
+      if [ -z "$name" ]; then echo "Error: name is required"; exit 1; fi
+      branch_name="${branch_prefix}${name}"
+      echo "Creating branch $branch_name in $mani_project_name..."
+      git checkout -b "$branch_name"
+
+  # 4) PR作成
+  pr:
+    desc: GitHub PRを作成
+    cmd: |
+      echo "Creating PR for $mani_project_name ($gh_repo)..."
+      # gh pr create --repo "$gh_repo" --base "$default_branch" --title "My PR" --body "Description"
+      echo "DRY RUN: gh pr create --repo $gh_repo --base $default_branch ..."
+
+  # 5) クリーンアップ
+  clean:
+    desc: gitワークスペースをクリーンアップ
+    cmd: |
+      echo "Cleaning $mani_project_name..."
+      git checkout -f
+      git clean -df
+
+  # 6) アプリケーション起動
+  start:
+    desc: アプリケーションを起動 (docker または npm)
+    cmd: |
+      echo "Starting $mani_project_name with: $start_cmd"
+      eval "$start_cmd"
+
+  # 7/8) コマンド置換の例
+  docker-up:
+    desc: 環境変数置換を使用して docker compose up を実行
+    cmd: |
+      echo "Running docker compose in $mani_project_name using $DOCKER..."
+      $DOCKER up -d
+    tags: [docker]
+
+targets:
+  all:
+    all: true
+  node:
+    tags: [node]
+  docker:
+    tags: [docker]
